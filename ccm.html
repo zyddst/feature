@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>DPU Feature手册 - CCM色彩校正矩阵全套功能Demo</title>
+    <!-- 引入Mermaid渲染流程图，解决空白问题 -->
+    <script src="https://cdn.jsdelivr.net/npm/mermaid/dist/mermaid.min.js"></script>
+    <style>
+        *{margin:0;padding:0;box-sizing:border-box;font-family:"Microsoft Yahei",Segoe UI,sans-serif;}
+        body{background:#f5f7fa;padding:40px;}
+        /* 手册主卡片容器 */
+        .dpu-feature-card{
+            width:900px;
+            margin:0 auto;
+            background:#fff;
+            border-radius:16px;
+            box-shadow:0 4px 16px rgba(0,0,0,0.08);
+            padding:32px;
+            border:1px solid #ebeef5;
+        }
+        .card-title{
+            font-size:20px;
+            color:#1d2129;
+            padding-bottom:12px;
+            border-bottom:3px solid #1677ff;
+            margin-bottom:24px;
+            font-weight:600;
+        }
+        .section-item{margin-bottom:24px;}
+        .section-title{
+            font-size:16px;
+            color:#272e3b;
+            margin-bottom:10px;
+            font-weight:600;
+            display:flex;
+            align-items:center;
+            gap:6px;
+        }
+        .section-desc{color:#4e5969;line-height:1.7;font-size:15px;}
+        /* 流程图容器 */
+        .flow-box{
+            background:#f7f8fa;
+            padding:16px;
+            border-radius:8px;
+            margin-top:8px;
+        }
+        /* 代码块样式 */
+        .code-block{
+            background:#1f2937;
+            color:#ffffff;
+            padding:16px;
+            border-radius:8px;
+            overflow-x:auto;
+            font-family:Consolas,monospace;
+            font-size:14px;
+            line-height:1.6;
+        }
+        /* 参数表格 */
+        table{
+            width:100%;
+            border-collapse:collapse;
+            margin-top:8px;
+        }
+        th,td{
+            border:1px solid #e5e6eb;
+            padding:12px;
+            text-align:left;
+            font-size:14px;
+        }
+        th{background:#e6f4ff;color:#1677ff;}
+        /* 行内代码标记 */
+        .inline-code{
+            background:#f2f3f5;
+            padding:3px 8px;
+            border-radius:4px;
+            font-family:Consolas;
+            font-size:14px;
+            color:#f53f3f;
+        }
+        ul{padding-left:22px;margin-top:8px;line-height:1.8;color:#4e5969;}
+        .tip-success{color:#00b42a;font-weight:500;}
+        .tip-warn{color:#ff7d00;font-weight:500;}
+        .tip-info{color:#1677ff;font-weight:500;}
+        /* 矩阵公式美化样式 */
+        .math-box{
+            background:#f0f7ff;
+            padding:20px;
+            border-radius:8px;
+            margin:12px 0;
+            text-align:center;
+            font-size:18px;
+            letter-spacing:2px;
+        }
+    </style>
+</head>
+<body>
+    <div class="dpu-feature-card">
+        <!-- 标题区域 -->
+        <div class="card-title">CCM 色彩校正矩阵全套Feature（VeriSilicon DC DPU）</div>
+
+        <!-- 1.功能总览简介 -->
+        <div class="section-item">
+            <div class="section-title">📝 功能简介</div>
+            <div class="section-desc">
+                CCM(Color Correction Matrix，色彩校正矩阵)是VeriSilicon DC DPU内置硬件色彩变换单元，全部基于3×3矩阵+RGB偏移量实现像素色彩线性转换，分为FE单层校正、BE全局线性/非线性/高精度扩展四大分支Feature，硬件并行计算不占用CPU算力，用于色域转换、白平衡校准、多画面色彩统一、专业色准调校等场景。
+                <br/>全套包含4个独立Feature：<span class="inline-code">LAYER_CCM</span>、<span class="inline-code">CCM_LNR</span>、<span class="inline-code">CCM_NON_LNR</span>、<span class="inline-code">CCM_LNR_EX</span>。
+            </div>
+        </div>
+
+        <!-- 2.四大Feature区分&适用场景 -->
+        <div class="section-item">
+            <div class="section-title">🎯 四大Feature适用场景区分</div>
+            <div class="section-desc">
+                <p class="tip-info">【LAYER_CCM】单图层独立调色场景</p>
+                <ul>
+                    <li>单图层与合成器色域不匹配时分层色域转换</li>
+                    <li>单视频图层独立白平衡、饱和度校正</li>
+                </ul>
+                <p class="tip-success">【CCM_LNR】推荐通用全局色彩校准</p>
+                <ul>
+                    <li>面板白点D65校准、整机逐台色彩一致性修正</li>
+                    <li>DEGAMMA后、GAMMA前线性域高精度调色</li>
+                </ul>
+                <p class="tip-warn">【CCM_NON_LNR】低开销简易调色场景</p>
+                <ul>
+                    <li>无需DEGAMMA/GAMMA往返，节省硬件带宽开销</li>
+                    <li>对暗部色准要求不高的简易色彩调节</li>
+                </ul>
+                <p class="tip-success">【CCM_LNR_EX】专业高精度显示场景</p>
+                <ul>
+                    <li>专业制图、影视调色，Delta-E＜1超高色准需求</li>
+                </ul>
+            </div>
+        </div>
+
+        <!-- 3.整体数据流流程图 -->
+        <div class="section-item">
+            <div class="section-title">🔍 CCM全链路工作原理流程图</div>
+            <div class="flow-box">
+                <div class="mermaid">
+flowchart LR
+    subgraph FE图层处理
+        A[图层RGB输入] --> B[Y2R色彩转换]
+        B --> C[LAYER_CCM 单层3×3矩阵校正<br/>线性域、单图层独立生效]
+    end
+    C --> D[多图层Alpha合成]
+    D --> E[DEGAMMA 逆伽马转换<br/>非线性→线性光域]
+    E --> F{全局CCM选择}
+    F -->|高精度专业模式| G[CCM_LNR_EX 扩展线性CCM]
+    F -->|通用标准模式| H[CCM_LNR 标准线性CCM]
+    F -->|低开销简易模式| I[CCM_NON_LNR 非线性域CCM<br/>跳过DEGAMMA/GAMMA往返]
+    G & H & I --> J[GAMMA 伽马编码]
+    J --> K[屏幕输出RGB画面]
+    
+    classDef fe-block fill:#e6f7ff,stroke:#1677ff,stroke-width:1.5px
+    classDef be-linear fill:#f0fff4,stroke:#00b42a,stroke-width:1.5px
+    classDef be-nonlinear fill:#fff7e6,stroke:#ff7d00,stroke-width:1.5px
+    class A,B,C fe-block
+    class G,H be-linear
+    class I be-nonlinear
+                </div>
+            </div>
+        </div>
+
+        <!-- 4.公共数据结构与运算公式（优化排版，去除杂乱） -->
+        <div class="section-item">
+            <div class="section-title">⚙️ 公共配置结构体 & 矩阵运算公式</div>
+            <div class="section-desc">所有CCM Feature共用同一套配置结构体 <span class="inline-code">struct drm_vs_ccm</span>，定义在头文件 <span class="inline-code">vs_drm.h</span></div>
+            <div class="code-block">
+// vs_drm.h CCM公共配置结构体
+struct drm_vs_ccm {
+    // 3×3矩阵系数（行优先存储顺序：C00, C01, C02, C10, C11, C12, C20, C21, C22）
+    s32 coef[9];
+    // RGB三通道输出偏移量：D0=R偏移，D1=G偏移，D2=B偏移
+    s32 offset[3];
+};
+            </div>
+
+            <div class="section-desc" style="margin-top:16px;">
+                <strong>像素色彩变换数学公式</strong>：原始RGB输入经过矩阵相乘 + 偏移补偿，输出校正后RGB像素
+            </div>
+            <!-- 优化后的矩阵公式展示，整洁居中 -->
+            <div class="math-box">
+                <pre>
+[ R' ]   [ C00  C01  C02 ]   [ R ]   [ D0 ]
+[ G' ] = [ C10  C11  C12 ] × [ G ] + [ D1 ]
+[ B' ]   [ C20  C21  C22 ]   [ B ]   [ D2 ]
+                </pre>
+            </div>
+
+            <div style="margin-top:16px;">
+                <div class="section-desc">内置预设色域转换枚举 <span class="inline-code">enum drm_vs_ccm_mode</span></div>
+                <table>
+                    <thead>
+                        <tr>
+                            <th>枚举值</th>
+                            <th>色域转换方向</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        <tr><td>VS_CCM_709_TO_2020</td><td>BT.709 → BT.2020</td></tr>
+                        <tr><td>VS_CCM_2020_TO_709</td><td>BT.2020 → BT.709</td></tr>
+                        <tr><td>VS_CCM_2020_TO_DCIP3</td><td>BT.2020 → DCI-P3</td></tr>
+                        <tr><td>VS_CCM_DCIP3_TO_2020</td><td>DCI-P3 → BT.2020</td></tr>
+                        <tr><td>VS_CCM_DCIP3_TO_sRGB</td><td>DCI-P3 → sRGB</td></tr>
+                        <tr><td>VS_CCM_sRGB_TO_DCIP3</td><td>sRGB → DCI-P3</td></tr>
+                        <tr><td>VS_CCM_USER_DEF</td><td>用户自定义3×3矩阵</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- 5.四大Feature核心参数总表 -->
+        <div class="section-item">
+            <div class="section-title">📊 四大CCM Feature完整对比参数表</div>
+            <table>
+                <thead>
+                    <tr>
+                        <th>对比维度</th>
+                        <th>LAYER_CCM</th>
+                        <th>CCM_LNR</th>
+                        <th>CCM_NON_LNR</th>
+                        <th>CCM_LNR_EX</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td>作用域</td>
+                        <td>FE / 单Layer图层</td>
+                        <td>BE / 合成后全图</td>
+                        <td>BE / 合成后全图</td>
+                        <td>BE / 合成后全图</td>
+                    </tr>
+                    <tr>
+                        <td>处理色域</td>
+                        <td>线性域</td>
+                        <td>线性域（推荐）</td>
+                        <td>非线性Gamma域</td>
+                        <td>线性域高精度扩展</td>
+                    </tr>
+                    <tr>
+                        <td>精度控制位配置</td>
+                        <td>fe_lnr_ccm_bits</td>
+                        <td>be_lnr_ccm_bits</td>
+                        <td>be_nonlnr_ccm_bits</td>
+                        <td>be_lnr_ccm_ex_bits</td>
+                    </tr>
+                    <tr>
+                        <td>DC9400硬件位宽</td>
+                        <td>16 bit</td>
+                        <td>14 bit</td>
+                        <td>11 bit</td>
+                        <td>14 bit</td>
+                    </tr>
+                    <tr>
+                        <td>是否需要DEGAMMA</td>
+                        <td>否</td>
+                        <td>是</td>
+                        <td>否</td>
+                        <td>是</td>
+                    </tr>
+                    <tr>
+                        <td>硬件能力开关</td>
+                        <td>plane_info.ccm = 1</td>
+                        <td>display_info.ccm_linear = 1</td>
+                        <td>display_info.ccm_non_linear = 1</td>
+                        <td>display_info.ccm_linear_ex = 1</td>
+                    </tr>
+                    <tr>
+                        <td>DRM Property类型</td>
+                        <td>Plane Blob</td>
+                        <td>CRTC Blob</td>
+                        <td>CRTC Blob</td>
+                        <td>CRTC Blob</td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+
+        <!-- 6.兼容性、限制与踩坑注意事项 -->
+        <div class="section-item">
+            <div class="section-title">⚠️ 兼容性、互斥限制与踩坑注意事项</div>
+            <ul>
+                <li><strong>BE侧CCM互斥规则</strong>：<span class="inline-code">CCM_LNR</span>、<span class="inline-code">CCM_NON_LNR</span>、<span class="inline-code">CCM_LNR_EX</span>三者互斥，同一CRTC仅能开启其中一种，不可同时启用</li>
+                <li><strong>定点量化要求</strong>：所有coef矩阵系数为定点整数，软件必须根据对应bit位宽（fe_lnr_ccm_bits/be_lnr_ccm_bits）对浮点色域矩阵做定点量化，否则色彩偏移失真</li>
+                <li><strong>非线性域精度缺陷</strong>：CCM_NON_LNR运行在Gamma编码域，暗部画面校正误差大，仅适合简易调色，专业色准场景禁止使用</li>
+                <li><strong>硬件CID版本限制</strong>：CCM_LNR_EX高精度扩展功能仅新CID硬件支持，使用前必须读取display_info能力位ccm_linear_ex做兼容性判断</li>
+                <li><strong>数据流依赖顺序</strong>：LAYER_CCM必须放在图层Y2R转换之后；CCM_LNR/CCM_LNR_EX必须搭配DEGAMMA前置开启才能保证校正精度</li>
+                <li><strong>带宽性能开销</strong>：多图层同时开启LAYER_CCM会小幅提升FE图层处理带宽，4K/8K多图层场景建议优先使用全局BE侧CCM统一调色</li>
+            </ul>
+        </div>
+
+        <!-- 7.关联Feature -->
+        <div class="section-item">
+            <div class="section-title">🔗 关联Feature</div>
+            <div class="section-desc">
+                ✅ 联动依赖功能：DEGAMMA逆伽马、GAMMA伽马校正、Y2R色彩空间转换、图层Alpha合成<br/>
+                ❌ 互斥功能：同一CRTC下CCM_LNR / CCM_NON_LNR / CCM_LNR_EX三者互斥，不可共存
+            </div>
+        </div>
+    </div>
+
+<script>
+// 初始化Mermaid渲染流程图
+mermaid.initialize({
+    startOnLoad:true,
+    theme:"default"
+});
+</script>
+</body>
+</html>
